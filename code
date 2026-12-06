@@ -1,0 +1,96 @@
+#include <WiFi.h>
+#include <WebServer.h>
+
+// ===== À MODIFIER =====
+const char* WIFI_SSID = "WIFI_SSID";
+const char* WIFI_PASS = "WIFI_PASSWORD";
+
+IPAddress AUTORISEES[] = {
+  IPAddress(192, 168, 1, 58),    // 1st allowed IP
+  IPAddress(192, 168, 1, 83)     // 2nd allowed IP
+};
+// ======================
+
+const int RELAIS_1 = 4;
+const int RELAIS_2 = 2;
+const int IMPULSION_MS = 2000;   // trigger duration
+const int PAUSE_MS     = 800;    // pause between triggers (used when mutiple button to trigger)
+
+WebServer server(80);
+
+bool autorise() {
+  IPAddress ip = server.client().remoteIP();
+  for (size_t i = 0; i < sizeof(AUTORISEES) / sizeof(AUTORISEES[0]); i++) {
+    if (ip == AUTORISEES[i]) return true;
+  }
+  Serial.println("Refus : " + ip.toString());
+  return false;
+}
+
+void impulsion(int pin) {
+  digitalWrite(pin, HIGH);
+  delay(IMPULSION_MS);
+  digitalWrite(pin, LOW);
+}
+
+void setup() {
+  Serial.begin(115200);
+  delay(3000);
+  Serial.println("Demarrage...");
+
+  pinMode(RELAIS_1, OUTPUT);
+  pinMode(RELAIS_2, OUTPUT);
+  digitalWrite(RELAIS_1, LOW);
+  digitalWrite(RELAIS_2, LOW);
+
+  WiFi.persistent(false);
+  WiFi.mode(WIFI_STA);
+  WiFi.setSleep(false);
+  WiFi.setTxPower(WIFI_POWER_8_5dBm);
+  WiFi.begin(WIFI_SSID, WIFI_PASS);
+
+  int essais = 0;
+  while (WiFi.status() != WL_CONNECTED && essais < 40) {
+    delay(500);
+    Serial.print(".");
+    essais++;
+  }
+  Serial.println();
+  if (WiFi.status() != WL_CONNECTED) {
+    Serial.println("Echec, redemarrage...");
+    delay(1000);
+    ESP.restart();
+  }
+  Serial.println("WiFi OK : " + WiFi.localIP().toString());
+
+  server.on("/b1", []() {
+    if (!autorise()) { server.send(403, "text/plain", "Interdit"); return; }
+    server.send(200, "text/plain", "Bouton 1 OK");
+    impulsion(RELAIS_1);
+  });
+
+  server.on("/b2", []() {
+    if (!autorise()) { server.send(403, "text/plain", "Interdit"); return; }
+    server.send(200, "text/plain", "Bouton 2 OK");
+    impulsion(RELAIS_2);
+  });
+
+  server.on("/sequence", []() {
+    if (!autorise()) { server.send(403, "text/plain", "Interdit"); return; }
+    server.send(200, "text/plain", "Sequence OK");
+    impulsion(RELAIS_1);
+    delay(PAUSE_MS);
+    impulsion(RELAIS_2);
+  });
+
+  server.begin();
+}
+
+void loop() {
+  if (WiFi.status() != WL_CONNECTED) {
+    WiFi.reconnect();
+    delay(2000);
+    return;
+  }
+  server.handleClient();
+}
