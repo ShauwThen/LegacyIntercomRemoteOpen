@@ -1,3 +1,4 @@
+You can read [blog article](https://blog.shauwthen.fr/blog/upgrade-legacy-intercom).
 # ESP32-C3 Intercom Opener for Home Assistant
 
 Open your building's door from Home Assistant using an ESP32-C3 and two cheap relay modules that "press" the buttons of your existing intercom.
